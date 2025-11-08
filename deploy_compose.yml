@@ -1,0 +1,49 @@
+
+---
+- name: Deploy Docker Compose app to AWS EC2
+  hosts: aws
+  become: true
+  vars:
+    compose_dir: "/home/ubuntu/docker-compose-app"   # Path on EC2
+    local_compose_dir: "./DockerCompose"             # Local folder name
+
+  tasks:
+    - name: Ensure destination directory exists on EC2
+      file:
+        path: "{{ compose_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Synchronize Docker Compose app folder to EC2
+      synchronize:
+        src: "{{ local_compose_dir }}/"
+        dest: "{{ compose_dir }}/"
+        recursive: yes
+        delete: yes
+
+    - name: Install Docker if not present
+      shell: |
+        if ! command -v docker &> /dev/null; then
+          curl -fsSL https://get.docker.com -o get-docker.sh
+          sh get-docker.sh
+        fi
+
+    - name: Start Docker service
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Install Docker Compose (if not present)
+      shell: |
+        if ! command -v docker-compose &> /dev/null; then
+          sudo curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
+          sudo chmod +x /usr/local/bin/docker-compose
+        fi
+
+    - name: Start Docker Compose application
+      shell: |
+        cd "{{ compose_dir }}"
+        docker-compose up -d
+      args:
+        chdir: "{{ compose_dir }}"
